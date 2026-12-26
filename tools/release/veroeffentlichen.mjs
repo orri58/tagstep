@@ -3,9 +3,11 @@
 //   node tools/release/veroeffentlichen.mjs <Version> --ordner <Release-Ordner> [--ziel <owner/repo>] [--text <Datei.md>]
 //     uploads everything as a draft that only the publisher sees; --text: goes above the signed notes on the release page
 //   node tools/release/veroeffentlichen.mjs <Version> --ordner <Release-Ordner> [--ziel <owner/repo>] --freischalten
-//     compares the draft with the folder, asks, and makes it visible. This cannot be taken back.
+//     compares the draft with the folder and asks. After the yes it checks everything again, downloads the draft and checks
+//     those files too, and only then makes it visible. This cannot be taken back.
 // Without --ziel: release.releaseRepository in product.json. Any other target has to be a private repository.
-import { readFileSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSums } from '../../server/release.ts';
@@ -104,13 +106,38 @@ export function uploadDraft(o) {
   return { files, url: draft.html_url };
 }
 
-/** Compares the draft once more and makes it visible after confirm() returns true; then returns its address. */
-export async function publishDraft(o) {
+/** The draft, when everything about it and the folder is right at this moment. */
+function readyDraft(o) {
   const { manifest, files } = prepare(o);
   const draft = findDraft(o) ?? fail(`In ${o.repo} liegt kein Entwurf zu ${o.version}. Erst ohne --freischalten hochladen.`);
   if (draft.prerelease !== (manifest.channel === 'beta')) fail('Die Angabe „Pre-release“ im Entwurf passt nicht zum Kanal.');
   compare(files, draft, 'Der Entwurf stimmt nicht mit dem Ordner überein, nichts veröffentlicht');
-  if (!(await o.confirm({ manifest, files, url: draft.html_url }))) return undefined;
+  return { manifest, files, draft };
+}
+
+/** Downloads the draft and checks what arrives: signatures, sums, and that it is what lies in the folder. */
+function checkDownload(o, files) {
+  const dir = mkdtempSync(join(tmpdir(), 'tagstep-entwurf-'));
+  try {
+    o.gh(['release', 'download', `v${o.version}`, '--repo', o.repo, '--dir', dir]);
+    checkRelease(dir, o.product, o.now);
+    if (!same(releaseFiles(dir), files)) fail('andere Dateien als im Ordner');
+  } catch (e) {
+    fail(`Die von GitHub geladenen Dateien sind nicht in Ordnung, nichts veröffentlicht: ${e.message}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Checks the draft, waits for confirm(), checks again from scratch and makes it visible; then returns its address. */
+export async function publishDraft(o) {
+  const asked = readyDraft(o);
+  if (!(await o.confirm({ manifest: asked.manifest, files: asked.files, url: asked.draft.html_url }))) return undefined;
+  // the question may have waited for hours: what goes out is checked now, and is what the yes was given for
+  const { files, draft } = readyDraft(o);
+  if (draft.id !== asked.draft.id || !same(files, asked.files)) fail('Ordner oder Entwurf haben sich seit der Frage geändert, nichts veröffentlicht.');
+  checkDownload(o, files);
   const done = api(o, '-X', 'PATCH', `repos/${o.repo}/releases/${draft.id}`, '-F', 'draft=false');
   compare(files, done, 'Veröffentlicht, aber GitHub nennt jetzt andere Dateien. Bitte sofort prüfen');
   return done.html_url;
@@ -132,7 +159,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         return (await ask(`${product.name} ${version} jetzt in ${repo} veröffentlichen? Das lässt sich nicht zurücknehmen. (ja/nein) `)) === 'ja';
       };
       const url = await publishDraft({ ...o, confirm });
-      console.log(url ? `Veröffentlicht: ${url}` : 'Nicht veröffentlicht. Der Entwurf bleibt liegen.');
+      console.log(url ? `Nach dem Ja noch einmal geprüft, auch die von GitHub geladenen Dateien.\nVeröffentlicht: ${url}` : 'Nicht veröffentlicht. Der Entwurf bleibt liegen.');
     } else {
       const text = opt('--text') ? readFileSync(opt('--text'), 'utf8') : undefined;
       const { files, url } = uploadDraft({ ...o, text });

@@ -1,4 +1,4 @@
-﻿# Shared by the sandbox tests (test-install.ps1, test-update.ps1): paths, logging, API calls, dialogs.
+﻿# Shared by the sandbox tests (test-install.ps1, test-update.ps1, test-kanalwechsel.ps1): paths, logging, API calls, dialogs.
 # Dot-sourced, so everything here lives in the calling script.
 $ErrorActionPreference = 'Stop'
 $out = 'C:\out'
@@ -72,7 +72,7 @@ function Write-Signature([string]$file) {
   Write-Log ("SIGNATUR {0} | {1} | {2} | {3}" -f (Split-Path $file -Leaf), $s.Status, $by, $(if ($s.TimeStamperCertificate) { 'Zeitstempel' } else { '-' }))
 }
 function Install([string]$file, [string]$tasks = 'desktopicon') {
-  $p = Start-Process -FilePath "C:\pkg\$file" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/TASKS=$tasks", "/LOG=$out\setup-$file.log" -Wait -PassThru
+  $p = Start-Process -FilePath "C:\pkg\$file" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/TASKS=$tasks", "/LOG=$out\setup-$(Split-Path $file -Leaf).log" -Wait -PassThru
   return $p.ExitCode
 }
 # the starter's dialogs (MessageBox, file dialog) by Win32 messages: no focus needed, works without a user at the screen
@@ -140,4 +140,77 @@ function Save-Day([string]$text) {
   $cur = Invoke-Api GET '/api/days/2026-12-15' $null
   $doc = @(@{ id = 'b1'; type = 'paragraph'; props = @{}; content = @(@{ type = 'text'; text = $text; styles = @{} }); children = @() })
   Invoke-Api PUT '/api/days/2026-12-15' @{ format = 4; baseRevision = [long]$cur.revision; doc = $doc; meta = @{} } | Out-Null
+}
+
+# for the update tests (test-update.ps1, test-kanalwechsel.ps1)
+function Save-Logs {
+  Copy-Item "$data\logs\server.log", "$data\logs\update-*.log", "$data\updates\status.json", "$data\updates\setup-fehler.txt" $out -ErrorAction SilentlyContinue
+}
+function Get-Status { Invoke-Api GET '/api/updates' $null }
+function Send-Manifest([string]$dir) {
+  $m = [System.IO.File]::ReadAllText("C:\pkg\$dir\manifest-beta.json", [System.Text.Encoding]::UTF8)
+  $s = [System.IO.File]::ReadAllText("C:\pkg\$dir\manifest-beta.json.sig")
+  Invoke-Api POST '/api/updates/manifest' @{ manifest = $m; signature = $s }
+}
+function Send-Setup([string]$path) {
+  $p = Get-Port
+  # -InFile opens the file for writing too, which the read-only C:\pkg refuses
+  Invoke-RestMethod -Uri "http://127.0.0.1:$p/api/updates/setup" -Method PUT -Body ([System.IO.File]::ReadAllBytes($path)) -ContentType 'application/vnd.microsoft.portable-executable' -WebSession $script:ws -Headers @{ Origin = "http://127.0.0.1:$p" } -UseBasicParsing
+}
+# after an install request: the server goes away and a server comes back (the same version or the new one)
+# (by the clock: a refused connection to 127.0.0.1 takes about 2 s on Windows)
+function Wait-Result([datetime]$since, [int]$seconds = 300, [string]$name = 'warten') {
+  $until = (Get-Date).AddSeconds($seconds)
+  while ((Get-Date) -lt $until) {
+    Start-Sleep -Seconds 1
+    try { $s = Get-Status } catch { try { Login } catch { Start-Sleep -Milliseconds 0 }; continue }
+    if ($s.result -and ([datetime]$s.result.at) -gt $since) { return $s }
+  }
+  # what is left: processes, the starter's lines, a dialog on the screen; then the app again, so the rest can run
+  Save-Screen "kein-ergebnis-$name"
+  Write-Log ("        kein Ergebnis nach {0} s; Prozesse: {1}" -f $seconds, ((Get-Process | Where-Object { $_.ProcessName -match 'LernPilot|Tagstep|node|is-' } | ForEach-Object { $_.ProcessName }) -join ', '))
+  if (Test-Path "$data\updates\setup-fehler.txt") { Write-Log ("        setup-fehler.txt: {0}" -f (Get-Content "$data\updates\setup-fehler.txt" -Raw)) }
+  Get-Content "$data\logs\server.log" -Tail 12 -ErrorAction SilentlyContinue | ForEach-Object { Write-Log "        log: $_" }
+  Save-Logs
+  Get-Process LernPilot, node -ErrorAction SilentlyContinue | Stop-Process -Force
+  Start-Sleep -Seconds 2
+  if (Test-Path $exe) { Start-Process -FilePath $exe -ArgumentList '--hintergrund'; Wait-Health | Out-Null; try { Login } catch { Start-Sleep -Milliseconds 0 } }
+  return $null
+}
+function Get-Version { (Invoke-RestMethod -Uri "http://127.0.0.1:$(Get-Port)/api/health" -UseBasicParsing -TimeoutSec 5).version }
+# a picture made here, stored like a pasted screenshot
+function Send-Picture {
+  Add-Type -AssemblyName System.Drawing
+  $bmp = New-Object System.Drawing.Bitmap 64, 48
+  [System.Drawing.Graphics]::FromImage($bmp).Clear([System.Drawing.Color]::SteelBlue)
+  $ms = New-Object System.IO.MemoryStream
+  $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+  $png = $ms.ToArray()
+  $script:imgSha = ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash($png)) -replace '-', '').ToLower()
+  $script:imgName = "$imgSha.png"
+  $p = Get-Port
+  Invoke-RestMethod -Uri "http://127.0.0.1:$p/files/$imgName" -Method PUT -Body $png -ContentType 'image/png' -WebSession $script:ws -Headers @{ Origin = "http://127.0.0.1:$p" } -UseBasicParsing | Out-Null
+}
+# the entry: a paragraph and the picture (Save-Day would drop the picture)
+function Save-Entry([string]$t) {
+  $cur = Invoke-Api GET '/api/days/2026-12-15' $null
+  $doc = @(
+    @{ id = 'b1'; type = 'paragraph'; props = @{}; content = @(@{ type = 'text'; text = $t; styles = @{} }); children = @() },
+    @{ id = 'b2'; type = 'image'; props = @{ url = "/files/$imgName"; name = 'bild.png'; caption = 'Testbild'; showPreview = $true; previewWidth = 320 }; content = @(); children = @() }
+  )
+  Invoke-Api PUT '/api/days/2026-12-15' @{ format = 4; baseRevision = [long]$cur.revision; doc = $doc; meta = @{} } | Out-Null
+}
+# the entry of 2026-12-15 has this text, and its picture is the one sent, byte by byte
+function Test-Data([string]$expected = $text) {
+  $day = Invoke-Api GET '/api/days/2026-12-15' $null
+  $t = $day.doc[0].content[0].text
+  $img = @($day.doc | Where-Object { $_.type -eq 'image' })[0].props.url
+  $p = Get-Port
+  $tmp = "$env:TEMP\bild-check.png"
+  Remove-Item $tmp -ErrorAction SilentlyContinue
+  try { Invoke-WebRequest -Uri "http://127.0.0.1:$p/files/$imgName" -WebSession $script:ws -UseBasicParsing -OutFile $tmp } catch { Write-Log "        Bild: $($_.Exception.Message)" }
+  $h = if (Test-Path $tmp) { (Get-FileHash -Algorithm SHA256 $tmp).Hash.ToLower() } else { '' }
+  $ok = $t -eq $expected -and $img -eq "/files/$imgName" -and $h -eq $imgSha
+  if (-not $ok) { Write-Log "        Text '$t', Bild im Eintrag '$img', Bild-SHA $h" }
+  $ok
 }

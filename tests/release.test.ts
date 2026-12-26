@@ -417,10 +417,12 @@ describe('release folder', () => {
       immutable = true;
       tag: string | undefined = COMMIT;
       releases: Release[] = [];
+      /** what a download delivers, by name */
+      stored = new Map<string, Buffer>();
       calls: string[] = [];
       gh = (args: string[]): string => {
         this.calls.push(args.join(' '));
-        if (args[0] === 'release') return this.create(args);
+        if (args[0] === 'release') return args[1] === 'download' ? this.download(args) : this.create(args);
         const path = args.find((a) => a.startsWith('repos/')) ?? '';
         if (args.includes('PATCH')) {
           const r = this.releases.find((x) => path.endsWith(`/releases/${x.id}`)) as Release;
@@ -436,6 +438,11 @@ describe('release folder', () => {
         if (!value) throw new Error('gh: Not Found (HTTP 404)');
         return JSON.stringify(value);
       }
+      private download(args: string[]): string {
+        const dir = args[args.indexOf('--dir') + 1] as string;
+        for (const [name, bytes] of this.stored) write(join(dir, name), bytes);
+        return '';
+      }
       private create(args: string[]): string {
         const assets = args
           .filter((a) => a.startsWith(tmpdir()))
@@ -445,6 +452,7 @@ describe('release folder', () => {
             digest: `sha256:${sha256File(file)}`,
             state: 'uploaded',
           }));
+        for (const file of args.filter((a) => a.startsWith(tmpdir()))) this.stored.set(basename(file), readFile(file));
         const id = this.releases.length + 1;
         const prerelease = args.includes('--prerelease');
         this.releases.push({
@@ -544,6 +552,32 @@ describe('release folder', () => {
         uploadDraft(order(hub, dir));
         change(hub.releases[0] as Release);
         await expect(publishDraft(order(hub, dir)), String(why)).rejects.toThrow(why);
+        expect(hub.releases[0]?.draft, String(why)).toBe(true);
+      }
+    });
+
+    it('checks again after the yes, and the files GitHub hands out too', async () => {
+      const later = new Date('2027-07-01T00:00:00Z');
+      type Order = ReturnType<typeof order>;
+      const cases: [RegExp, (hub: Hub, dir: string, o: Order) => unknown][] = [
+        [/Prüfsumme falsch/, (_, dir) => write(join(dir, 'inhalt.json'), 'verändert')],
+        [/anderen Inhalt/, (hub) => Object.assign(hub.releases[0]?.assets[0] as Asset, { size: 1 })],
+        [/abgelaufen/, (_hub, _dir, o) => Object.assign(o, { now: later })],
+        [/zeigt auf dddddddddddd/, (hub) => Object.assign(hub, { tag: 'd'.repeat(40) })],
+        [/seit der Frage geändert/, (hub) => Object.assign(hub.releases[0] as Release, { id: 7 })],
+        [/geladenen Dateien .* Prüfsumme falsch/, (hub) => hub.stored.set(setupName, Buffer.from('fremd'))],
+        [/geladenen Dateien/, (hub) => hub.stored.delete('SHA256SUMS.sig')],
+      ];
+      for (const [why, change] of cases) {
+        const hub = new Hub();
+        const dir = signedFolder();
+        uploadDraft(order(hub, dir));
+        const o = order(hub, dir);
+        o.confirm = async () => {
+          change(hub, dir, o);
+          return true;
+        };
+        await expect(publishDraft(o), String(why)).rejects.toThrow(why);
         expect(hub.releases[0]?.draft, String(why)).toBe(true);
       }
     });

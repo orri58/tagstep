@@ -81,8 +81,10 @@ Vorhanden und getestet:
 - Vor dem Hochladen müssen Signatur und Prüfsummen des Ordners stimmen und unveränderliche Releases eingeschaltet sein. Liegt der
   Quellcode im selben Repository, muss dort das Tag auf den gebauten Commit zeigen. Ohne Tag legte GitHub es sonst selbst auf dem
   neuesten Stand von `main` an.
-- Vor dem Freischalten vergleicht das Werkzeug Namen, Größe und SHA-256 aller Dateien bei GitHub mit dem Ordner. Ein veröffentlichtes
-  Release lässt sich nicht mehr ändern, nur durch eine höhere Version ersetzen.
+- Vor dem Freischalten vergleicht das Werkzeug Namen, Größe und SHA-256 aller Dateien bei GitHub mit dem Ordner und fragt dann. Nach
+  dem Ja prüft es alles noch einmal von vorn (Signaturen, Prüfsummen, Ablauf, Tag, Entwurf), lädt den Entwurf von GitHub herunter und
+  prüft auch diese Dateien. Zwischen Frage und Antwort können Stunden liegen, und ein veröffentlichtes Release lässt sich nicht mehr
+  ändern, nur durch eine höhere Version ersetzen.
 - Eine Freigabe gilt 180 statt 90 Tage, mehr nimmt das Werkzeug nicht an. Das Ablaufdatum begrenzt nur, wie lange jemand den Stand
   einfrieren und neuere Versionen verschweigen könnte. Alle übrigen Prüfungen hängen nicht davon ab: Signatur, Kanal, Freigabenummer,
   Schutz vor älteren Versionen, Größe und Prüfsumme.

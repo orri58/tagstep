@@ -5,47 +5,12 @@
 # before restored, back to beta.6 and forward again, a setup killed half-way, beta.8 and the way back to beta.7.
 # C:\pkg = test packages (read-only), C:\out = results. Started by: node tools/package/sandbox/run.mjs --update
 . "$PSScriptRoot\hilfen.ps1"
-function Save-Logs {
-  Copy-Item "$data\logs\server.log", "$data\logs\update-*.log", "$data\updates\status.json", "$data\updates\setup-fehler.txt" $out -ErrorAction SilentlyContinue
-}
 trap { Write-Log ("ABBRUCH Zeile {0}: {1}" -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message); Save-Screen 'abbruch'; Save-Logs; Stop-Computer -Force }
 
 $text = 'Update-Test: Eintrag mit Bild'
-function Get-Status { Invoke-Api GET '/api/updates' $null }
 function Get-Code([scriptblock]$call) {
   try { & $call | Out-Null; return 200 } catch { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode } else { throw } }
 }
-function Send-Manifest([string]$dir) {
-  $m = [System.IO.File]::ReadAllText("C:\pkg\$dir\manifest-beta.json", [System.Text.Encoding]::UTF8)
-  $s = [System.IO.File]::ReadAllText("C:\pkg\$dir\manifest-beta.json.sig")
-  Invoke-Api POST '/api/updates/manifest' @{ manifest = $m; signature = $s }
-}
-function Send-Setup([string]$path) {
-  $p = Get-Port
-  # -InFile opens the file for writing too, which the read-only C:\pkg refuses
-  Invoke-RestMethod -Uri "http://127.0.0.1:$p/api/updates/setup" -Method PUT -Body ([System.IO.File]::ReadAllBytes($path)) -ContentType 'application/vnd.microsoft.portable-executable' -WebSession $script:ws -Headers @{ Origin = "http://127.0.0.1:$p" } -UseBasicParsing
-}
-# after an install request: the server goes away and a server comes back (the same version or the new one)
-# (by the clock: a refused connection to 127.0.0.1 takes about 2 s on Windows)
-function Wait-Result([datetime]$since, [int]$seconds = 300, [string]$name = 'warten') {
-  $until = (Get-Date).AddSeconds($seconds)
-  while ((Get-Date) -lt $until) {
-    Start-Sleep -Seconds 1
-    try { $s = Get-Status } catch { try { Login } catch { Start-Sleep -Milliseconds 0 }; continue }
-    if ($s.result -and ([datetime]$s.result.at) -gt $since) { return $s }
-  }
-  # what is left: processes, the starter's lines, a dialog on the screen; then the app again, so the rest can run
-  Save-Screen "kein-ergebnis-$name"
-  Write-Log ("        kein Ergebnis nach {0} s; Prozesse: {1}" -f $seconds, ((Get-Process | Where-Object { $_.ProcessName -match 'LernPilot|Tagstep|node|is-' } | ForEach-Object { $_.ProcessName }) -join ', '))
-  if (Test-Path "$data\updates\setup-fehler.txt") { Write-Log ("        setup-fehler.txt: {0}" -f (Get-Content "$data\updates\setup-fehler.txt" -Raw)) }
-  Get-Content "$data\logs\server.log" -Tail 12 -ErrorAction SilentlyContinue | ForEach-Object { Write-Log "        log: $_" }
-  Save-Logs
-  Get-Process LernPilot, node -ErrorAction SilentlyContinue | Stop-Process -Force
-  Start-Sleep -Seconds 2
-  if (Test-Path $exe) { Start-Process -FilePath $exe -ArgumentList '--hintergrund'; Wait-Health | Out-Null; try { Login } catch { Start-Sleep -Milliseconds 0 } }
-  return $null
-}
-function Get-Version { (Invoke-RestMethod -Uri "http://127.0.0.1:$(Get-Port)/api/health" -UseBasicParsing -TimeoutSec 5).version }
 
 Set-Content -Path $log -Value "Tagstep Update-Test $(Get-Date -Format 'yyyy-MM-dd HH:mm')" -Encoding UTF8
 foreach ($f in Get-ChildItem C:\pkg -Recurse -Filter '*.exe') { Write-Log ("PAKET {0} SHA256 {1}" -f $f.FullName.Substring(7), (Get-FileHash -Algorithm SHA256 $f.FullName).Hash.ToLower()) }
@@ -58,39 +23,8 @@ Start-Process -FilePath $exe -ArgumentList '--hintergrund'
 Wait-Health | Out-Null
 $script:ws = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 Invoke-Api POST '/api/setup' @{ password = $password } | Out-Null
-Add-Type -AssemblyName System.Drawing
-$bmp = New-Object System.Drawing.Bitmap 64, 48
-[System.Drawing.Graphics]::FromImage($bmp).Clear([System.Drawing.Color]::SteelBlue)
-$ms = New-Object System.IO.MemoryStream
-$bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
-$png = $ms.ToArray()
-$imgSha = ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash($png)) -replace '-', '').ToLower()
-$imgName = "$imgSha.png"
-$p = Get-Port
-Invoke-RestMethod -Uri "http://127.0.0.1:$p/files/$imgName" -Method PUT -Body $png -ContentType 'image/png' -WebSession $script:ws -Headers @{ Origin = "http://127.0.0.1:$p" } -UseBasicParsing | Out-Null
-# the entry: a paragraph and the picture (Save-Day of hilfen.ps1 would drop the picture)
-function Save-Entry([string]$t) {
-  $cur = Invoke-Api GET '/api/days/2026-12-15' $null
-  $doc = @(
-    @{ id = 'b1'; type = 'paragraph'; props = @{}; content = @(@{ type = 'text'; text = $t; styles = @{} }); children = @() },
-    @{ id = 'b2'; type = 'image'; props = @{ url = "/files/$imgName"; name = 'bild.png'; caption = 'Testbild'; showPreview = $true; previewWidth = 320 }; content = @(); children = @() }
-  )
-  Invoke-Api PUT '/api/days/2026-12-15' @{ format = 4; baseRevision = [long]$cur.revision; doc = $doc; meta = @{} } | Out-Null
-}
+Send-Picture
 Save-Entry $text
-function Test-Data {
-  $day = Invoke-Api GET '/api/days/2026-12-15' $null
-  $t = $day.doc[0].content[0].text
-  $img = @($day.doc | Where-Object { $_.type -eq 'image' })[0].props.url
-  $p = Get-Port
-  $tmp = "$env:TEMP\bild-check.png"
-  Remove-Item $tmp -ErrorAction SilentlyContinue
-  try { Invoke-WebRequest -Uri "http://127.0.0.1:$p/files/$imgName" -WebSession $script:ws -UseBasicParsing -OutFile $tmp } catch { Write-Log "        Bild: $($_.Exception.Message)" }
-  $h = if (Test-Path $tmp) { (Get-FileHash -Algorithm SHA256 $tmp).Hash.ToLower() } else { '' }
-  $ok = $t -eq $text -and $img -eq "/files/$imgName" -and $h -eq $imgSha
-  if (-not $ok) { Write-Log "        Text '$t', Bild im Eintrag '$img', Bild-SHA $h" }
-  $ok
-}
 Test-Step 'beta.3: Eintrag mit Bild gespeichert' { Test-Data }
 
 # 2 by hand to beta.6: LernPilot becomes Tagstep; the new installation has no update information yet

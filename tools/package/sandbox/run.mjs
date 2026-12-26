@@ -4,6 +4,8 @@
 // with --fenster [setup] the setup page by page and the app window with hung scripts (test-fenster.ps1)
 // with --signatur the rehearsal of the Windows code signature with a throwaway certificate (test-signatur.ps1), on the
 // staging folder that build.mjs left in the release folder
+// with --kanalwechsel <old setup> <new setup> [folder] the change to the public update channel with the packages meant for
+// users (test-kanalwechsel.ps1); paths below release/, folder: where the signed manifest lies when not next to the setup
 // Writes release/sandbox/test.wsb (host paths are only known here) and opens it through explorer.exe, so the sandbox
 // does not belong to the calling process. Results: release/sandbox/out/ergebnis.txt; the sandbox shuts down at the end.
 import { execFileSync } from 'node:child_process';
@@ -16,6 +18,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 // LERNPILOT_RELEASE: another folder with the setups (when a previous sandbox still holds release/ open)
 const release = process.env.LERNPILOT_RELEASE ?? join(ROOT, 'release');
 const out = join(release, 'sandbox', 'out');
+const change = process.argv[2] === '--kanalwechsel' ? process.argv.slice(3) : undefined;
+if (change && change.length < 2) throw new Error('--kanalwechsel <altes Setup> <neues Setup> [Ordner des Manifests]');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const special = { '--update': 'test-update.ps1', '--fenster': 'test-fenster.ps1', '--signatur': 'test-signatur.ps1' }[process.argv[2]];
@@ -38,15 +42,16 @@ if (script === 'test-signatur.ps1') {
   readOnly.push([join(ROOT, 'tools', 'package'), 'C:\\package'], [inno, 'C:\\inno']);
   params = ` -Version ${version}`;
 }
+const command = change ? `test-kanalwechsel.ps1 -Old ${change[0]} -New ${change[1]}${change[2] ? ` -Manifest ${change[2]}` : ''}` : `${script}${params}`;
 const wsb = join(release, 'sandbox', 'test.wsb');
 writeFileSync(
   wsb,
   `<Configuration>
-  <Networking>Disable</Networking>
+  <Networking>${change ? 'Enable' : 'Disable'}</Networking>
   <MappedFolders>
 ${readOnly.map(([host, box]) => `    <MappedFolder><HostFolder>${host}</HostFolder><SandboxFolder>${box}</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>\n`).join('')}    <MappedFolder><HostFolder>${out}</HostFolder><SandboxFolder>C:\\out</SandboxFolder><ReadOnly>false</ReadOnly></MappedFolder>
   </MappedFolders>
-  <LogonCommand><Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\\test\\${script}${params}</Command></LogonCommand>
+  <LogonCommand><Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\\test\\${command}</Command></LogonCommand>
 </Configuration>
 `,
 );

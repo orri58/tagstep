@@ -32,6 +32,9 @@ erscheinen, wo die alten Installationen suchen. Ab dieser Version fragt die App 
   Freigabe.
 - Ein Repository ohne passendes Release ist kein Fehler, die App meldet dann keine neue Version.
 - Wer auf eine Version mit Anmeldung zurückgeht, verbindet GitHub dort neu.
+- Geprüft wird der Übergang zweimal in Windows Sandbox: mit Testpaketen samt Fehlerfällen (`run.mjs --update`) und vor der Weitergabe mit
+  den vorgesehenen Paketen selbst (`run.mjs --kanalwechsel`, `test-kanalwechsel.ps1`). Das geht erst nach dem Signieren, weil die
+  veröffentlichte beta.6 nur echte Freigaben annimmt.
 
 ## Folgen
 - Der Code der Anmeldung (`server/githubLogin.ts`, `server/windowsVault.ts`, `--schuetzen` im Starter) ist ohne Client-ID ohne Wirkung.
