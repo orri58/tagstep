@@ -65,6 +65,12 @@ function Wait-Gone([string]$name, [int]$seconds = 45) {
   for ($i = 0; $i -lt $seconds; $i++) { if (-not (Get-Process $name -ErrorAction SilentlyContinue)) { return $true }; Start-Sleep -Seconds 1 }
   return $false
 }
+# Windows signature of a program, one line each; freigeben.mjs reads them: name | status | publisher | timestamp
+function Write-Signature([string]$file) {
+  $s = Get-AuthenticodeSignature -LiteralPath $file
+  $by = if ($s.SignerCertificate) { $s.SignerCertificate.GetNameInfo('SimpleName', $false) } else { '-' }
+  Write-Log ("SIGNATUR {0} | {1} | {2} | {3}" -f (Split-Path $file -Leaf), $s.Status, $by, $(if ($s.TimeStamperCertificate) { 'Zeitstempel' } else { '-' }))
+}
 function Install([string]$file, [string]$tasks = 'desktopicon') {
   $p = Start-Process -FilePath "C:\pkg\$file" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/TASKS=$tasks", "/LOG=$out\setup-$(Split-Path $file -Leaf).log" -Wait -PassThru
   return $p.ExitCode

@@ -63,6 +63,10 @@ Login
 Test-Step "Nach Update: neue Version ($($h.version)), Passwort und Eintrag erhalten" { $h.version -eq $newVersion -and (Get-DayText) -eq 'Beta-Testeintrag Sandbox' }
 $snap = Get-ChildItem "$data\backups\db" -Filter "lernpilot-*-vor-$newVersion.sqlite" | Select-Object -First 1
 Test-Step "Sicherung vor dem Update angelegt ($($snap.Name))" { $null -ne $snap }
+foreach ($f in @("C:\pkg\$New", $exe, "$prog\unins000.exe")) { Write-Signature $f }
+$infos = @("C:\pkg\$New", $exe) | ForEach-Object { (Get-Item $_).VersionInfo }
+$shown = ($infos | ForEach-Object { '{0} {1} von {2}' -f "$($_.ProductName)".Trim(), "$($_.ProductVersion)".Trim(), "$($_.CompanyName)".Trim() }) -join ', '
+Test-Step "Setup und Starter nennen Produkt, Version und Herausgeber ($shown)" { $shown -eq "$newName $newVersion von byorri., $newName $newVersion von byorri." }
 
 # 4a by hand back to the old version and forward again: the same data, no second installation
 Save-Day 'Vor dem Rückweg geändert'

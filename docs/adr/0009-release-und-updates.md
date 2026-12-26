@@ -48,6 +48,10 @@ Vorhanden und getestet:
 7. **Kanäle:** Development (nur CI-Artefakt, nie als Update angeboten), Beta, Stable. Je Kanal gibt es ein signiertes Manifest. Beta-Nutzer sehen Beta und Stable.
 8. **Beta-Zugang** läuft über das GitHub-Team. Benachrichtigung über GitHub, Installation des Setups wie heute. Optional trägt jeder Tester einen eigenen, fein granularen Lese-Token ein, dann lädt die App selbst. Docker-Tester nutzen `docker login`. Entzug durch Entfernen aus dem Team.
 9. **Codesignatur (Authenticode)** ist vorbereitet, aber zurückgestellt (laufende Kosten). Mit eingeschaltetem Smart App Control lässt sich die Windows-Beta deshalb nicht installieren (Fehler 4551). Das steht offen in der Anleitung, Ausweg ist die Docker-Variante. Der Build kann später ohne Umbau signieren (`LERNPILOT_SIGNTOOL`). Echtheit und Unversehrtheit der Pakete sichert bis dahin die eigene Ed25519-Signatur über Manifest und `SHA256SUMS`.
+   - Signiert werden Starter, Deinstaller und Setup, in dieser Reihenfolge und vor den Prüfsummen. `node.exe` behält die Signatur der OpenJS Foundation.
+   - Der Installationstest in der Windows-Sandbox schreibt auf, wer die drei Programme signiert hat. `freigeben.mjs` nimmt signierte Pakete nur mit `--herausgeber <Name>` an, gültig und mit Zeitstempel, und lehnt sie sonst ab. So wird aus einem Testpaket nie eine Freigabe.
+   - Die App selbst prüft den Windows-Herausgeber nicht. Sie vertraut nur der Ed25519-Signatur, deshalb bleibt ein Wechsel des Zertifikats ohne Folgen für installierte Versionen.
+   - `run.mjs --signatur` probt den Ablauf mit einem Wegwerf-Zertifikat, das nur in der Sandbox entsteht und mit ihr verschwindet.
 10. **Produktidentität:** `updateSource`, `updateKeys` und `image` kommen in `product.json`. Die Organisation und die Repositories werden erst nach der Namensentscheidung angelegt.
 
 ## Verworfene Wege
