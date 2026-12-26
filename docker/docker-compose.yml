@@ -10,7 +10,7 @@ name: lernpilot
 
 services:
   lernpilot:
-    # lernpilot:beta ist die zuletzt mit "docker load" geladene Beta; eine feste Version: lernpilot:0.7.0-beta.6
+    # lernpilot:beta ist die zuletzt mit "docker load" geladene Beta; eine feste Version: lernpilot:0.7.0-beta.7
     image: ${LERNPILOT_IMAGE:-lernpilot:beta}
     # das Image kommt aus der geladenen Datei, nicht aus dem Internet (sonst fragt Docker nach einer Anmeldung)
     pull_policy: never

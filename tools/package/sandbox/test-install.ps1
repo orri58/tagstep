@@ -1,7 +1,7 @@
 ﻿# Runs inside Windows Sandbox (a fresh Windows without Node, Git or network): install, first start, data, quit,
 # restart, update while running, restore, interrupted setup, start error, uninstall keeping data, reinstall.
 # C:\pkg = release folder (read-only), C:\out = results. Started by tools/package/sandbox/run.mjs.
-param([string]$Old = 'Tagstep-Setup-0.7.0-beta.5.exe', [string]$New = 'Tagstep-Setup-0.7.0-beta.6.exe')
+param([string]$Old = 'Tagstep-Setup-0.7.0-beta.6.exe', [string]$New = 'Tagstep-Setup-0.7.0-beta.7.exe')
 . "$PSScriptRoot\hilfen.ps1"
 $oldName, $oldVersion = $Old -replace '\.exe$' -split '-Setup-'
 $newName, $newVersion = $New -replace '\.exe$' -split '-Setup-'

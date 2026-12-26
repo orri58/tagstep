@@ -2,7 +2,7 @@
 
 Jede Version hat hier einen Abschnitt. `tools/release/freigeben.mjs` übernimmt ihn als Versionshinweis.
 
-## [Unveröffentlicht]
+## [0.7.0-beta.7] – 2026-12-26
 
 Geändert:
 - **Updates ohne GitHub-Konto:** Tagstep sucht neue Versionen jetzt im öffentlichen Repository `byorri/tagstep`. Eine Anmeldung bei GitHub
