@@ -66,6 +66,12 @@ function findDraft(o) {
   return existing[0];
 }
 
+/** The commit an annotated or a plain tag leads to. The shorter commits/tags/<name> answered 422 for an existing annotated tag. */
+function taggedCommit(o) {
+  const { object } = api(o, `repos/${o.repo}/git/ref/tags/v${o.version}`);
+  return object.type === 'tag' ? api(o, `repos/${o.repo}/git/tags/${object.sha}`).object.sha : object.sha;
+}
+
 /** Everything that has to be right before a file leaves this PC. o: { version, dir, product, repo, gh, now? } */
 function prepare(o) {
   const { releaseRepository, sourceRepository } = o.product.release;
@@ -81,7 +87,7 @@ function prepare(o) {
   const fromSource = o.repo === sourceRepository;
   if (fromSource) {
     // without the tag GitHub would create one on whatever main is at that moment
-    const tagged = attempt(() => api(o, `repos/${o.repo}/commits/tags/v${o.version}`))?.sha;
+    const tagged = attempt(() => taggedCommit(o));
     if (!tagged) fail(`Das Tag v${o.version} fehlt in ${o.repo}. Erst hochladen: git push origin v${o.version}`);
     if (tagged !== manifest.commit)
       fail(`Das Tag v${o.version} in ${o.repo} zeigt auf ${tagged.slice(0, 12)}, gebaut wurde ${manifest.commit.slice(0, 12)}.`);
