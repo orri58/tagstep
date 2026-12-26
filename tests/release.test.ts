@@ -405,6 +405,7 @@ describe('release folder', () => {
       assets: Asset[];
     };
     const VERSION = '0.7.0-beta.2';
+    const TAG_OBJECT = 'e'.repeat(40);
     const channel = {
       ...product,
       name: 'Tagstep',
@@ -416,6 +417,7 @@ describe('release folder', () => {
       info = { full_name: 'beispiel/quelle', private: false };
       immutable = true;
       tag: string | undefined = COMMIT;
+      annotated = true;
       releases: Release[] = [];
       /** what a download delivers, by name */
       stored = new Map<string, Buffer>();
@@ -430,7 +432,13 @@ describe('release folder', () => {
           return JSON.stringify(r);
         }
         if (path.endsWith('/immutable-releases')) return this.answer(this.immutable && { enabled: true });
-        if (path.includes('/commits/tags/')) return this.answer(this.tag && { sha: this.tag });
+        if (path.includes('/git/ref/tags/'))
+          return this.answer(
+            this.tag && {
+              object: this.annotated ? { type: 'tag', sha: TAG_OBJECT } : { type: 'commit', sha: this.tag },
+            },
+          );
+        if (path.endsWith(`/git/tags/${TAG_OBJECT}`)) return this.answer({ object: { type: 'commit', sha: this.tag } });
         if (path.includes('/releases?')) return JSON.stringify(this.releases);
         return JSON.stringify(this.info);
       };
@@ -507,7 +515,9 @@ describe('release folder', () => {
       const dir = signedFolder();
       uploadDraft(order(hub, dir, { repo: 'beispiel/geschlossen' }));
       expect(hub.calls.join()).not.toContain('--verify-tag');
+      // the same with a plain tag instead of an annotated one
       const open = new Hub();
+      open.annotated = false;
       uploadDraft(order(open, dir));
       expect(open.releases[0]?.assets).toEqual(hub.releases[0]?.assets);
     });
