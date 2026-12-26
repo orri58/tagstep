@@ -25,6 +25,14 @@ function Save-Screen([string]$name) {
   $bmp.Save("$out\$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
   $g.Dispose(); $bmp.Dispose()
 }
+function Get-ProgramFiles { , @(Get-ChildItem $prog -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }) }
+# every file of the data folder with its hash; the logs may grow
+function Get-DataState { , @(Get-ChildItem $data -Recurse -File -Force | Where-Object { $_.FullName -notlike "$data\logs\*" } | ForEach-Object { '{0} {1}' -f (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash, $_.FullName }) }
+function Test-DataState([string[]]$expected) {
+  $diff = @(Compare-Object $expected (Get-DataState))
+  $diff | Select-Object -First 10 | ForEach-Object { Write-Log "        $($_.SideIndicator) $($_.InputObject)" }
+  $diff.Count -eq 0
+}
 function Get-Port { (Get-Content "$data\config.json" -Raw | ConvertFrom-Json).port }
 function Invoke-Api([string]$method, [string]$path, $body) {
   $p = Get-Port

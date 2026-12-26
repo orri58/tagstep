@@ -22,6 +22,11 @@ Lizenzen:
 - **GLSL-Codeblöcke** haben weniger Farben. Die Vorlage dafür hatte keine Lizenzangabe und ist nicht mehr enthalten. Der Text in den
   Blöcken bleibt, wie er ist.
 
+Bekannt:
+- **Abgebrochene Installation:** Geht der PC aus, während das Setup läuft, startet Tagstep danach möglicherweise nicht. Führe dasselbe
+  Setup noch einmal aus. Nach einem Update aus der App liegt es in `%LOCALAPPDATA%\LernPilotApp\updates`. Einträge, Bilder und Sicherungen
+  liegen in einem eigenen Ordner und bleiben erhalten.
+
 ## [0.7.0-beta.6] – 2026-12-26
 
 Neu:
