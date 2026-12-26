@@ -3550,6 +3550,15 @@ await step(
     await page.keyboard.type(' Ungesendet MARKE-BERICHT.', { delay: 5 });
     await breakPage();
     await whereIs('device');
+    // the browser store answers after the failed request: the report must wait for the number of unsent changes
+    await page.evaluate(() => {
+      const { set } = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, 'oncomplete');
+      Object.defineProperty(IDBTransaction.prototype, 'oncomplete', {
+        set(done) {
+          set.call(this, () => setTimeout(done, 300));
+        },
+      });
+    });
     await page.getByRole('button', { name: 'Fehlerbericht ansehen' }).click();
     const offline = await shown();
     isClean(offline);
