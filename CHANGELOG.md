@@ -17,6 +17,8 @@ Behoben:
 - **Fehlerbericht:** Er wartet jetzt auf die Zahl der ungesendeten Änderungen. Vorher konnte dort kurz „nicht feststellbar“ stehen.
 
 Lizenzen:
+- **Grafiken und Logos:** Die eigenen Grafiken stehen jetzt ausdrücklich wie der Quellcode unter der AGPL-3.0-only. Kennzeichenrechte
+  an den Namen und Logos von Tagstep und byorri. umfasst die Lizenz nicht. Das steht in den Lizenzhinweisen und im Lizenztext.
 - **Hinweise zu Software anderer** nennen jetzt auch die Urheber der Syntaxhervorhebung, der Farbschemata für Code und der Teile, die
   der Formatierer Prettier mitbringt.
 - **GLSL-Codeblöcke** haben weniger Farben. Die Vorlage dafür hatte keine Lizenzangabe und ist nicht mehr enthalten. Der Text in den

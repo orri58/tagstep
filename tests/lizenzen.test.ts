@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { createHighlighterCore } from '@shikijs/core';
 import { createJavaScriptRegexEngine } from '@shikijs/engine-javascript';
 import { expect, it } from 'vitest';
-import { noticesText, packageOf, runtimePackages } from '../tools/licenses.ts';
+import { PRODUCT } from '../shared/product.ts';
+import { noticesText, ownLicence, packageOf, runtimePackages, TRADEMARK_TERM } from '../tools/licenses.ts';
 import { shikiNotices } from '../tools/shiki-notices.ts';
 import glsl from '../web/src/editor/glsl.ts';
 
@@ -16,6 +17,18 @@ it('names the licence of every package in LIZENZHINWEISE.md, so a new one gets l
   const table = readFileSync('LIZENZHINWEISE.md', 'utf8').matchAll(/^\| (.+?) \|/gm);
   const named = new Set([...table].flatMap(([, cell = '']) => cell.split(', ')));
   expect([...licences].filter((l) => !named.has(l))).toEqual([]);
+});
+
+it('states the term on names and logos in the packages as in LIZENZHINWEISE.md, before the unchanged AGPL', () => {
+  const agpl = readFileSync('LICENSE', 'utf8');
+  const shipped = ownLicence(PRODUCT.name, PRODUCT.copyright, agpl);
+  const said = readFileSync('LIZENZHINWEISE.md', 'utf8').replace(/^> ?/gm, '').replace(/\s+/g, ' ');
+  for (const term of Object.values(TRADEMARK_TERM)) {
+    expect(shipped).toContain(term);
+    expect(said).toContain(term.replace(/\s+/g, ' '));
+  }
+  expect(shipped).toContain('nach Abschnitt 7(e) der Lizenz');
+  expect(shipped.endsWith(agpl)).toBe(true);
 });
 
 it('names every version of a runtime package, also where one lies inside another', () => {
