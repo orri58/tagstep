@@ -156,7 +156,7 @@ while (-not $p.HasExited) {
 Get-Process | Where-Object { $_.ProcessName -like '*-Setup-0*' -or $_.ProcessName -like 'is-*' -or ($_.Path -and $_.Path -like "$env:TEMP\is-*") } | Stop-Process -Force -ErrorAction SilentlyContinue
 $p.WaitForExit()
 Start-Sleep -Seconds 2
-$n = @($program | Where-Object { Test-Path $_ }).Count
+$n = @($program | Where-Object { Test-Path -LiteralPath $_ }).Count
 Test-Step "Setup mittendrin abgebrochen ($n von $($program.Count) Programmdateien da)" { $n -lt $program.Count }
 Test-Step "Nach dem Abbruch: Datenordner unverändert ($($before.Count) Dateien verglichen)" { Test-DataState $before }
 $started = $false
@@ -170,7 +170,7 @@ if (Test-Path $exe) {
 Write-Log ("        Programm nach dem Abbruch: {0}" -f $(if ($started) { 'startet' } else { 'startet nicht' }))
 $before = Get-DataState
 Test-Step 'Dasselbe Setup noch einmal: Exit 0' { (Install $New) -eq 0 }
-Test-Step 'Programm wieder vollständig' { @($program | Where-Object { -not (Test-Path $_) }).Count -eq 0 }
+Test-Step 'Programm wieder vollständig' { @($program | Where-Object { -not (Test-Path -LiteralPath $_) }).Count -eq 0 }
 Test-Step "Nach dem zweiten Setup: Datenordner unverändert ($($before.Count) Dateien verglichen)" { Test-DataState $before }
 Start-Process -FilePath $exe -ArgumentList '--hintergrund'
 $h = Wait-Health
