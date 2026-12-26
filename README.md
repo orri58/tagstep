@@ -137,4 +137,8 @@ Copyright © 2026 Orhan Eren. Tagstep ist freie Software unter der [GNU Affero G
 (`AGPL-3.0-only`), ohne jede Gewährleistung. Du darfst Tagstep nutzen, ändern und weitergeben. Wer eine geänderte Fassung
 weitergibt oder über ein Netzwerk anbietet, stellt auch deren Quellcode unter dieser Lizenz bereit.
 
+Das gilt auch für die eigenen Grafiken in diesem Repository. Kennzeichenrechte an den Namen und Logos von Tagstep und byorri.
+gewährt die Lizenz nicht. Geänderte Fassungen sollen nicht wie offizielle wirken und einen eigenen Namen tragen, siehe
+[Namen, Bildmarke und Logos](LIZENZHINWEISE.md#namen-bildmarke-und-logos).
+
 Verwendete Software anderer und ihre Lizenzen stehen in den [Lizenzhinweisen](LIZENZHINWEISE.md).

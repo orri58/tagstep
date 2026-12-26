@@ -27,6 +27,7 @@ describe('Über Tagstep', () => {
     expect(DEVELOPER).toMatch(/^\p{L}+ \p{L}+$/u);
     expect(text).toContain(`Entwickelt von ${DEVELOPER}`);
     expect(text).toContain(`${PRODUCT.copyright}. Freie Software ohne jede Gewährleistung.`);
+    expect(text).toContain('Kennzeichenrechte an den Namen und Logos von Tagstep und byorri. gehören nicht dazu.');
   });
 
   it('leads to each place once; feedback starts with the guide, not with an empty issue', () => {

@@ -46,7 +46,8 @@ export function AboutSection({ version }: { version: string }) {
         </ul>
         <p className="lp-help">
           {PRODUCT.copyright}. Freie Software ohne jede Gewährleistung. Du darfst sie unter den Bedingungen der Lizenz
-          nutzen, ändern und weitergeben.
+          nutzen, ändern und weitergeben. Kennzeichenrechte an den Namen und Logos von Tagstep und byorri. gehören nicht
+          dazu.
         </p>
         <p className="lp-help">
           <a href="/lizenz.txt" target="_blank" rel="noreferrer">

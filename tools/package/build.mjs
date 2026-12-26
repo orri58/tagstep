@@ -100,17 +100,12 @@ writeFileSync(
   join(STAGE, 'LIZENZEN', `${product.name}.txt`),
   [
     `${product.name} ${version}`,
-    product.copyright,
+    SOURCE_URL ? `Quellcode: ${SOURCE_URL}` : 'Das öffentliche Repository mit dem Quellcode folgt.',
     '',
-    `${product.name} ist freie Software unter der GNU Affero General Public License, Version 3 (${product.license}), ohne jede`,
-    `Gewährleistung. Der vollständige Text steht unten. ${SOURCE_URL ? `Quellcode: ${SOURCE_URL}` : 'Das öffentliche Repository mit dem Quellcode folgt.'}`,
-    '',
-    'Nicht unter dieser Lizenz stehen Node.js (Node.js.txt) und die in Software-Dritter.txt genannten Pakete. Setup und',
+    'Nicht unter der folgenden Lizenz stehen Node.js (Node.js.txt) und die in Software-Dritter.txt genannten Pakete. Setup und',
     'Deinstallation nutzen Inno Setup (Inno Setup.txt).',
     '',
-    '='.repeat(78),
-    '',
-    readFileSync(join(ROOT, 'LICENSE'), 'utf8'),
+    readFileSync(join(APP, 'dist', 'lizenz.txt'), 'utf8'),
   ]
     .join('\n')
     .replaceAll('\n', '\r\n'),

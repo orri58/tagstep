@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { SANDBOX_POLICY } from './shared/playground.ts';
 import { PRODUCT } from './shared/product.ts';
-import { noticesText, packageOf, runtimePackages } from './tools/licenses.ts';
+import { noticesText, ownLicence, packageOf, runtimePackages } from './tools/licenses.ts';
 
 // The dev server talks to a development server only (LERNPILOT_PORT, default 8441): a cookie for localhost is
 // sent to every port, so a proxy to the production port would edit the real notes with the real session.
@@ -67,7 +67,11 @@ const notices: Plugin = {
       const folder = packageOf(id);
       if (folder) folders.add(folder);
     }
-    this.emitFile({ type: 'asset', fileName: 'lizenz.txt', source: readFileSync('LICENSE', 'utf8') });
+    this.emitFile({
+      type: 'asset',
+      fileName: 'lizenz.txt',
+      source: ownLicence(PRODUCT.name, PRODUCT.copyright, readFileSync('LICENSE', 'utf8')),
+    });
     this.emitFile({
       type: 'asset',
       fileName: 'lizenzen.txt',

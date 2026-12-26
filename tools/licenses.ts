@@ -1,5 +1,5 @@
-// Third-party notices for everything Tagstep passes on (ADR 0007, 0008): the packages bundled into dist and the
-// server's runtime packages. Written as dist/lizenzen.txt by the Vite build, so every package format carries it.
+// Licence texts of everything Tagstep passes on (ADR 0007, 0008), written into dist by the Vite build, so every package
+// format carries them: lizenz.txt for Tagstep itself, lizenzen.txt for the bundled and the server's runtime packages.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { shikiNotices } from './shiki-notices.ts';
@@ -15,6 +15,34 @@ type Pkg = {
   directory?: string;
   text: string | null;
 };
+
+/** The additional term under section 7(e) of the AGPL. LIZENZHINWEISE.md has the same wording and explains it. */
+export const TRADEMARK_TERM = {
+  de: `Diese Lizenz gewährt keine Rechte an Marken und anderen Kennzeichen. Das betrifft die Namen „Tagstep“ und
+„byorri.“, die Bildmarke und das App-Icon von Tagstep sowie das byorri.-Logo. Die Grafikdateien selbst stehen wie der
+Quellcode unter der AGPL-3.0-only.`,
+  en: `This license grants no rights under trademark law for use of the names “Tagstep” and “byorri.”, the Tagstep
+symbol and app icon, or the byorri. logo. The image files themselves are licensed under AGPL-3.0-only, like the source
+code.`,
+};
+
+/** Tagstep's own licence: the notice, the additional term and the unchanged text of the AGPL. */
+export const ownLicence = (appName: string, copyright: string, agpl: string) =>
+  `${appName}
+${copyright}
+
+${appName} ist freie Software unter der GNU Affero General Public License, Version 3 (AGPL-3.0-only), ohne jede
+Gewährleistung. Der vollständige Text steht unten.
+
+Zusätzliche Bestimmung nach Abschnitt 7(e) der Lizenz:
+${TRADEMARK_TERM.de}
+
+Additional term under section 7(e) of the license:
+${TRADEMARK_TERM.en}
+
+${'='.repeat(78)}
+
+${agpl}`;
 
 /** The MIT licence, for a package that names MIT but ships no licence file (its copyright notice goes with it). */
 const MIT = `Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
