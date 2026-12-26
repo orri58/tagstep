@@ -1,7 +1,7 @@
 ﻿# Runs inside Windows Sandbox: the setup clicked through page by page in Windows' light and dark design with pictures of
 # every page, the app started from the last page, then the window of the installed app with hung scripts (fenster.mjs).
 # C:\pkg = release folder (read-only), C:\out = results. Started by: node tools/package/sandbox/run.mjs --fenster <setup>
-param([string]$New = 'Tagstep-Setup-0.7.0-beta.6.exe')
+param([string]$New = 'Tagstep-Setup-0.7.0-beta.7.exe')
 . "$PSScriptRoot\hilfen.ps1"
 trap { Write-Log ("ABBRUCH Zeile {0}: {1}" -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message); Save-Screen 'abbruch'; Stop-Computer -Force }
 

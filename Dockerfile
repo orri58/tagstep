@@ -11,7 +11,7 @@ WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY product.json LICENSE vite.config.ts ./
-COPY tools/licenses.ts tools/licenses.ts
+COPY tools/licenses.ts tools/shiki-notices.ts tools/
 COPY shared shared
 COPY web web
 RUN npm run build && mkdir -p /out/data

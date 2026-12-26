@@ -1,7 +1,7 @@
 ﻿# Runs inside Windows Sandbox (a fresh Windows without Node, Git or network): install, first start, data, quit,
 # restart, update while running, restore, interrupted setup, start error, uninstall keeping data, reinstall.
 # C:\pkg = release folder (read-only), C:\out = results. Started by tools/package/sandbox/run.mjs.
-param([string]$Old = 'Tagstep-Setup-0.7.0-beta.5.exe', [string]$New = 'Tagstep-Setup-0.7.0-beta.6.exe')
+param([string]$Old = 'Tagstep-Setup-0.7.0-beta.6.exe', [string]$New = 'Tagstep-Setup-0.7.0-beta.7.exe')
 . "$PSScriptRoot\hilfen.ps1"
 $oldName, $oldVersion = $Old -replace '\.exe$' -split '-Setup-'
 $newName, $newVersion = $New -replace '\.exe$' -split '-Setup-'
@@ -134,18 +134,49 @@ Test-Step 'In der App: Sicherungsdatei wiederhergestellt' { (Get-DayText) -eq 'N
 Invoke-Api POST '/api/restore/undo' @{ password = $password } | Out-Null
 Save-Day 'Beta-Testeintrag Sandbox'
 
-# 6 interrupted setup, then the same setup again
-$p = Start-Process -FilePath "C:\pkg\$New" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', "/LOG=$out\setup-abgebrochen.log" -PassThru
-Start-Sleep -Seconds 4
+# 6 setup killed while it replaces the program, then the same setup again: the program is complete again, and neither run
+# changes a single file in the data folder (compared by hash)
+Login
+Send-Picture
+Save-Entry 'Vor dem abgebrochenen Setup'
+Start-Process -FilePath $exe -ArgumentList '--beenden' -Wait
+Wait-Gone node | Out-Null
+Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
+Wait-Gone msedge | Out-Null
+$program = Get-ProgramFiles
+$before = Get-DataState
+$p = Start-Process -FilePath "C:\pkg\$New" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$out\setup-abgebrochen.log" -PassThru
+$low = $program.Count
+while (-not $p.HasExited) {
+  $n = (Get-ProgramFiles).Count
+  if ($n -lt $low) { $low = $n }
+  # the old program is deleted and the new one is being copied: now
+  if ($low -lt $program.Count / 2 -and $n -ge $low + 100) { break }
+}
 Get-Process | Where-Object { $_.ProcessName -like '*-Setup-0*' -or $_.ProcessName -like 'is-*' -or ($_.Path -and $_.Path -like "$env:TEMP\is-*") } | Stop-Process -Force -ErrorAction SilentlyContinue
 $p.WaitForExit()
 Start-Sleep -Seconds 2
-Test-Step 'Abgebrochenes Setup: Datenordner unberührt' { (Test-Path "$data\lernpilot.db") -and (Test-Path "$data\config.json") }
-Test-Step 'Setup nach Abbruch erneut: Exit 0' { (Install $New) -eq 0 }
+$n = @($program | Where-Object { Test-Path -LiteralPath $_ }).Count
+Test-Step "Setup mittendrin abgebrochen ($n von $($program.Count) Programmdateien da)" { $n -lt $program.Count }
+Test-Step "Nach dem Abbruch: Datenordner unverändert ($($before.Count) Dateien verglichen)" { Test-DataState $before }
+$started = $false
+if (Test-Path $exe) {
+  Start-Process -FilePath $exe -ArgumentList '--hintergrund'
+  $started = $null -ne (Wait-Health 20)
+  Save-Screen '04-nach-abgebrochenem-setup'
+  Get-Process LernPilot, node -ErrorAction SilentlyContinue | Stop-Process -Force
+  Wait-Gone node | Out-Null
+}
+Write-Log ("        Programm nach dem Abbruch: {0}" -f $(if ($started) { 'startet' } else { 'startet nicht' }))
+$before = Get-DataState
+Test-Step 'Dasselbe Setup noch einmal: Exit 0' { (Install $New) -eq 0 }
+Test-Step 'Programm wieder vollständig' { @($program | Where-Object { -not (Test-Path -LiteralPath $_) }).Count -eq 0 }
+Test-Step "Nach dem zweiten Setup: Datenordner unverändert ($($before.Count) Dateien verglichen)" { Test-DataState $before }
 Start-Process -FilePath $exe -ArgumentList '--hintergrund'
-Wait-Health | Out-Null
+$h = Wait-Health
 Login
-Test-Step 'Nach Abbruch und neuem Setup: Eintrag da' { (Get-DayText) -eq 'Beta-Testeintrag Sandbox' }
+Test-Step "Danach läuft $($h.version): Passwort, Eintrag und Bild da" { $h.version -eq $newVersion -and (Test-Data 'Vor dem abgebrochenen Setup') }
+Save-Day 'Beta-Testeintrag Sandbox'
 
 # 6b setup and uninstall stop when the app cannot be quit (simulated: this script holds the starter's mutex)
 Start-Process -FilePath $exe -ArgumentList '--beenden' -Wait

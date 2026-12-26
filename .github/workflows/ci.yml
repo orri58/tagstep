@@ -54,6 +54,22 @@ jobs:
           path: test-results/
           retention-days: 7
 
+  docker:
+    name: Docker-Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # the image sees only what .dockerignore and Dockerfile name: a new file of the build is missing here first
+      - run: docker build -t lernpilot:pruefung .
+      - name: Container startet und meldet sich gesund
+        run: |
+          docker run -d --name pruefung lernpilot:pruefung
+          timeout 90 sh -c 'until [ "$(docker inspect -f "{{.State.Health.Status}}" pruefung)" = healthy ]; do sleep 2; done' ||
+            { docker logs pruefung; exit 1; }
+
   abhaengigkeiten:
     name: Bekannte Schwachstellen in Abhängigkeiten
     runs-on: ubuntu-latest
