@@ -13,9 +13,7 @@ Kurz gesagt, ohne den Lizenztext zu ersetzen: Wer Tagstep weitergibt oder eine g
 zur Verfügung stellt, muss ihnen auch den Quellcode dieser Fassung unter derselben Lizenz anbieten. Wer Tagstep nur für sich
 betreibt, muss nichts veröffentlichen.
 
-Name und Bildmarke kennzeichnen dieses Projekt. Bitte gib einer geänderten Fassung, die du verbreitest, einen eigenen Namen
-und ein eigenes Zeichen. Das ist eine Bitte und keine zusätzliche Lizenzbedingung: Deine Rechte aus der AGPL-3.0 hängen nicht
-davon ab.
+Für Namen und Logos gilt außerdem eine [zusätzliche Bestimmung](#namen-bildmarke-und-logos) nach Abschnitt 7(e) der Lizenz.
 
 ## Software anderer
 
@@ -54,11 +52,46 @@ Inno Setup erstellt, dessen Lizenz beiliegt. Die Docker-Images bauen auf Alpine 
 Lizenzen stehen, unter anderem GPL-2.0 und LGPL-2.1. Das sind eigenständige Programme neben Tagstep; ihre Lizenztexte und
 Quellen liegen jeder Veröffentlichung bei.
 
-## Bildmarke und Bilder
+## Namen, Bildmarke und Logos
 
-Die Bildmarke und die Grafiken im Kopf der README gehören zu Tagstep. Der Schriftzug ist aus Atkinson Hyperlegible Next
-gesetzt (OFL-1.1). Die Wortmarke „byorri.“ steht für den Entwickler. Die Bilder unter `docs/bilder/` zeigen Tagstep mit
-ausgedachten Beispieldaten (`e2e/bilder.mjs`).
+Zwei Dinge sind zu trennen: das Urheberrecht an den Bilddateien und die Kennzeichenrechte an den Namen und Zeichen.
+
+**Urheberrecht:** Die eigenen Grafiken in Tagstep stehen wie der Quellcode unter der AGPL-3.0-only:
+
+- Bildmarke und App-Icon: `web/public/` und `tools/package/launcher/tagstep.ico`
+- Bilder im Windows-Setup: `tools/package/setup-bilder/`
+- Kopf der README und Bildschirmfotos: `docs/bilder/`. Die Fotos zeigen ausgedachte Beispieldaten (`e2e/bilder.mjs`).
+- byorri.-Logo, nur in den Fassungen in diesem Repository: `web/src/components/ByorriLink.tsx`, `docs/bilder/byorri-hell.svg`,
+  `docs/bilder/byorri-dunkel.svg` und in den Bildern des Windows-Setups
+
+Andere Fassungen des byorri.-Logos, das übrige Markenmaterial, die Website byorri.dev und andere Projekte gehören nicht dazu.
+
+**Kennzeichenrechte:** Für Tagstep gilt diese zusätzliche Bestimmung nach Abschnitt 7(e) der AGPL-3.0:
+
+> Diese Lizenz gewährt keine Rechte an Marken und anderen Kennzeichen. Das betrifft die Namen „Tagstep“ und „byorri.“, die
+> Bildmarke und das App-Icon von Tagstep sowie das byorri.-Logo. Die Grafikdateien selbst stehen wie der Quellcode unter der
+> AGPL-3.0-only.
+>
+> *Additional term under section 7(e) of the license:* This license grants no rights under trademark law for use of the names
+> “Tagstep” and “byorri.”, the Tagstep symbol and app icon, or the byorri. logo. The image files themselves are licensed under
+> AGPL-3.0-only, like the source code.
+
+Zur Erläuterung, ohne weitere Lizenzbedingungen:
+
+- Du darfst die Bilddateien nach der AGPL-3.0 kopieren, ändern und weitergeben. Du musst sie nicht beibehalten.
+- Eine geänderte Fassung oder ein eigenes Produkt soll nicht den Eindruck erwecken, eine offizielle Version von Tagstep oder ein
+  Produkt von byorri. zu sein. Verwende dafür einen eigenen Namen und ein eigenes Zeichen. Die Grenzen setzt das Kennzeichen- und
+  Wettbewerbsrecht. Geänderte Fassungen als geändert zu kennzeichnen, verlangt bereits Abschnitt 5 der Lizenz.
+- Wahrheitsgemäße Angaben wie „basiert auf Tagstep“ sind möglich, ebenso die Weitergabe unveränderter Kopien unter dem Namen
+  Tagstep.
+
+Eine Eintragung als Marke wird damit nicht behauptet. Früher veröffentlichte Fassungen behalten die Bedingungen, unter denen sie
+erschienen sind.
+
+## Schriften und Zeichen anderer
+
+Fremde Grafiken, Schriften und Zeichen behalten ihre eigenen Bedingungen. Der Schriftzug „Tagstep“ ist aus Atkinson Hyperlegible
+Next gesetzt, die Schrift selbst bleibt unter der OFL-1.1.
 
 Das GitHub-Zeichen am Link „Quellcode“ ist eine Marke der GitHub, Inc. Es steht dort unverändert und nur als Verweis auf das
 Repository.

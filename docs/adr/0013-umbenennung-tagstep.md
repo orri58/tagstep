@@ -60,6 +60,11 @@ Tagstep steht unter der GNU Affero General Public License, Version 3 (AGPL-3.0-o
 dazu passen, steht in den [Lizenzhinweisen](../../LIZENZHINWEISE.md). Die App zeigt Urheberrecht, Lizenztext und, sobald in
 `product.json` ein `sourceRepository` eingetragen ist, den Link zum Quellcode (Abschnitt 13 der Lizenz).
 
+Seit 0.7.0-beta.7 stehen auch die eigenen Grafiken ausdrücklich unter der AGPL-3.0-only, das byorri.-Logo nur in den hier
+verwendeten Fassungen. Kennzeichenrechte an Namen und Logos nimmt eine zusätzliche Bestimmung nach Abschnitt 7(e) aus. Eine
+Pflicht, Logos beizubehalten, gibt es bewusst nicht, sie widerspräche dem Vorbehalt. Der Wortlaut steht in `tools/licenses.ts` und
+in den Lizenzhinweisen, ein Test hält beide gleich.
+
 ## Verworfen
 
 | Weg | Grund |
