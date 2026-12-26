@@ -19,6 +19,8 @@ import { drafts } from '../local.ts';
 import { openDays } from '../sync.ts';
 
 const FAILED = 'Kopieren hat nicht geklappt. Speichere den Text als Datei.';
+/** a browser store that does not answer must not hold the report back */
+const COUNT_MAX_MS = 3000;
 const ALL = { programm: true, browser: true, umfang: true, sicherung: true, fehler: true };
 
 /** Everything the bug report holds, before it goes anywhere: copied or saved is exactly the text shown. */
@@ -35,6 +37,7 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
     unsent: null,
     errors: displayErrors(),
   }));
+  const [counted, setCounted] = useState(false);
   const [happened, setHappened] = useState('');
   const [parts, setParts] = useState<Record<Part, boolean>>(ALL);
   const [done, setDone] = useState('');
@@ -43,16 +46,22 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
     ref.current?.showModal();
     // the report is needed most when something is broken: whatever cannot be read is named as missing
     api<ServerFacts>('/api/report').then(setServer, () => setServer(null));
-    drafts.all().then(
-      (all) => {
-        const waiting = [...all.filter((d) => d.dirty), ...[...openDays].filter((d) => d.atRisk)];
-        setBrowser((b) => ({ ...b, unsent: new Set(waiting.map((d) => d.date)).size }));
-      },
-      () => {},
-    );
+    const slow = setTimeout(() => setCounted(true), COUNT_MAX_MS);
+    drafts
+      .all()
+      .then(
+        (all) => {
+          const waiting = [...all.filter((d) => d.dirty), ...[...openDays].filter((d) => d.atRisk)];
+          setBrowser((b) => ({ ...b, unsent: new Set(waiting.map((d) => d.date)).size }));
+        },
+        () => {},
+      )
+      .then(() => setCounted(true));
+    return () => clearTimeout(slow);
   }, []);
 
-  const loading = server === undefined;
+  // ready only when both answers are in: a report copied a moment earlier would lack the unsent changes
+  const loading = server === undefined || !counted;
   const text = reportText({ happened, parts, server: server ?? null, browser, now });
   const copy = () => copyText(text).then((ok) => setDone(ok ? 'Kopiert.' : FAILED));
   const save = () => {
