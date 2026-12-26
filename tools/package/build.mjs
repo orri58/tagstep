@@ -15,6 +15,7 @@ import { mplArchive } from '../licenses.ts';
 import { contentList, sumsFor } from '../release/lib.mjs';
 import { buildMplSources } from './mpl-quellen.mjs';
 import { scan, withoutNotice } from './privacy.mjs';
+import { fileVersion, setupScript } from './setup-script.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const arg = (name) => {
@@ -26,8 +27,6 @@ const product = JSON.parse(readFileSync(join(ROOT, 'product.json'), 'utf8'));
 const version = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const NODE_LICENSE = join(ROOT, 'tools', 'package', `node-${process.version}-LICENSE.txt`);
 const ICON = join(ROOT, 'tools', 'package', 'launcher', 'tagstep.ico');
-/** Pictures of the setup in both sizes; Inno Setup picks by the display's scaling and enlarges the bigger one beyond it. */
-const wizardPicture = (name) => ['1x', '2x'].map((size) => join(ROOT, 'tools', 'package', 'setup-bilder', `${name}-${size}.png`)).join(',');
 const CSC = join(process.env.WINDIR ?? 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
 const ISCC = process.env.ISCC ?? join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Inno Setup 6', 'ISCC.exe');
 // Prepared Authenticode signing (ADR 0009), unused while there is no certificate:
@@ -121,9 +120,21 @@ writeFileSync(join(STAGE, 'product.json'), JSON.stringify({ ...product, version,
 step(`Starter (${product.exeName}.exe)`);
 const gen = join(OUT, 'ProductInfo.cs');
 const cs = (s) => JSON.stringify(s);
+// product, version and publisher stand in every program of ours: Windows shows them, a code signature is checked against them
+const attributes = {
+  Title: product.name,
+  Product: product.name,
+  Company: product.publisher,
+  Copyright: product.copyright,
+  Version: fileVersion(version),
+  FileVersion: fileVersion(version),
+  InformationalVersion: version,
+};
 writeFileSync(
   gen,
-  `\uFEFF// generated from product.json\n[assembly: System.Reflection.AssemblyTitle(${cs(product.name)})]\n[assembly: System.Reflection.AssemblyProduct(${cs(product.name)})]\n[assembly: System.Reflection.AssemblyCopyright(${cs(product.copyright)})]\nstatic class ProductInfo {\n  public const string Name = ${cs(product.name)};\n  public const string Version = ${cs(version)};\n  public const string AppId = ${cs(product.appId)};\n  public const string DataFolder = ${cs(product.dataFolder)};\n}\n`,
+  `\uFEFF// generated from product.json\n${Object.entries(attributes)
+    .map(([name, value]) => `[assembly: System.Reflection.Assembly${name}(${cs(value)})]\n`)
+    .join('')}static class ProductInfo {\n  public const string Name = ${cs(product.name)};\n  public const string Version = ${cs(version)};\n  public const string AppId = ${cs(product.appId)};\n  public const string DataFolder = ${cs(product.dataFolder)};\n}\n`,
 );
 run(CSC, [
   '-nologo',
@@ -154,7 +165,7 @@ console.log('keine Treffer');
 
 step('Setup (Inno Setup)');
 const iss = join(OUT, 'setup.iss');
-writeFileSync(iss, `\uFEFF${setupScript(STAGE)}`);
+writeFileSync(iss, `\uFEFF${setupScript({ product, version, stage: STAGE, assets: join(ROOT, 'tools', 'package'), signed: Boolean(SIGNTOOL) })}`);
 run(ISCC, ['/Q', `/O${OUT}`, ...(SIGNTOOL ? [`/Slpsign=${SIGNTOOL}`] : []), iss], { stdio: 'inherit' });
 rmSync(iss);
 const setupName = `${product.name}-Setup-${version}.exe`;
@@ -187,7 +198,9 @@ const signatures = authenticode([setup, join(STAGE, `${product.exeName}.exe`), j
 for (const s of signatures) console.log(`${s.Status.padEnd(10)} ${s.Subject || '-'}  ${relative(OUT, s.Path)}`);
 const node = signatures[2];
 if (node.Status !== 'Valid' || !/OpenJS Foundation/.test(node.Subject)) die('node.exe ist nicht gültig von der OpenJS Foundation signiert.');
-if (SIGNTOOL && signatures.slice(0, 2).some((s) => s.Status !== 'Valid')) die('Signieren war eingeschaltet, aber nicht alle eigenen Programme sind gültig signiert.');
+// without a timestamp a signature ends with the certificate; the uninstaller is checked after an installation (sandbox test)
+if (SIGNTOOL && signatures.slice(0, 2).some((s) => s.Status !== 'Valid' || !s.Timestamp))
+  die('Signieren war eingeschaltet, aber nicht alle eigenen Programme sind gültig und mit Zeitstempel signiert.');
 if (!SIGNTOOL) console.log('Hinweis: Setup und Starter sind unsigniert (Codesignierung zurückgestellt). Smart App Control blockiert sie.');
 console.log(`\nfertig: ${setup}\nSHA-256 ${sum}\n${(statSync(setup).size / 1048576).toFixed(1)} MB`);
 
@@ -199,7 +212,7 @@ function signFile(file) {
 /** Authenticode status of files, read through Windows' own Get-AuthenticodeSignature. */
 function authenticode(paths) {
   const list = paths.map((p) => `'${p.replace(/'/g, "''")}'`).join(',');
-  const ps = `@(${list}) | ForEach-Object { $s = Get-AuthenticodeSignature -LiteralPath $_; [pscustomobject]@{ Path = $_; Status = [string]$s.Status; Subject = [string]$s.SignerCertificate.Subject } } | ConvertTo-Json -Compress`;
+  const ps = `@(${list}) | ForEach-Object { $s = Get-AuthenticodeSignature -LiteralPath $_; [pscustomobject]@{ Path = $_; Status = [string]$s.Status; Subject = [string]$s.SignerCertificate.Subject; Timestamp = [bool]$s.TimeStamperCertificate } } | ConvertTo-Json -Compress`;
   const out = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps]);
   return [JSON.parse(out)].flat();
 }
@@ -214,150 +227,4 @@ function scanSources() {
     for (const re of own) if (re.test(text)) hits.push(`${f}: ${text.match(re)?.[0]}`);
   }
   return hits;
-}
-
-function setupScript(stage) {
-  return `; generated by tools/package/build.mjs from product.json
-#define AppName "${product.name}"
-#define AppVersion "${version}"
-#define Publisher "${product.publisher}"
-#define ExeName "${product.exeName}.exe"
-#define DataFolder "${product.dataFolder}"
-
-[Setup]
-AppId={{${product.appId}}
-AppName={#AppName}
-AppVersion={#AppVersion}
-AppVerName={#AppName} {#AppVersion}
-AppPublisher={#Publisher}
-AppCopyright=${product.copyright} (${product.license})
-VersionInfoVersion=${version.replace(/-.*/, '')}.0
-VersionInfoProductVersion=${version.replace(/-.*/, '')}.0
-VersionInfoTextVersion={#AppVersion}
-; the folder keeps its first name, so new and updated installations look the same (ADR 0013)
-DefaultDirName={localappdata}\\Programs\\${product.exeName}
-DisableDirPage=yes
-DisableProgramGroupPage=yes
-DisableWelcomePage=no
-PrivilegesRequired=lowest
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
-MinVersion=10.0.17763
-OutputBaseFilename={#AppName}-Setup-{#AppVersion}
-SetupIconFile=${ICON}
-UninstallDisplayIcon={app}\\tagstep.ico
-UninstallDisplayName={#AppName}
-Compression=lzma2/max
-SolidCompression=yes
-; light or dark like Windows itself; the large picture stands on the first and the last page only
-WizardStyle=modern dynamic
-WizardImageFile=${wizardPicture('seite-hell')}
-WizardImageFileDynamicDark=${wizardPicture('seite-dunkel')}
-WizardSmallImageFile=${wizardPicture('zeichen')}
-; without this line the dark design falls back to Inno's own picture
-WizardSmallImageFileDynamicDark=${wizardPicture('zeichen')}
-CloseApplications=no
-SetupLogging=yes
-${SIGNTOOL ? 'SignTool=lpsign\nSignedUninstaller=yes\nSignToolRetryCount=2\n' : ''}
-[Languages]
-Name: "de"; MessagesFile: "compiler:Languages\\German.isl"
-
-[Tasks]
-Name: "desktopicon"; Description: "Verknüpfung auf dem Desktop"; GroupDescription: "Zusätzlich:"
-Name: "autostart"; Description: "Beim Anmelden an Windows im Hintergrund starten"; GroupDescription: "Zusätzlich:"; Flags: unchecked
-
-[InstallDelete]
-; the program folder is replaced as a whole, so no file of an older version stays behind; the data are elsewhere
-Type: filesandordirs; Name: "{app}\\app"
-Type: filesandordirs; Name: "{app}\\runtime"
-Type: filesandordirs; Name: "{app}\\LIZENZEN"
-; shortcuts from before the rename (up to 0.7.0-beta.3); the tasks chosen then create them again under the new name
-Type: files; Name: "{userprograms}\\LernPilot.lnk"
-Type: files; Name: "{userdesktop}\\LernPilot.lnk"
-Type: files; Name: "{userstartup}\\LernPilot.lnk"
-
-[Files]
-Source: "${stage}\\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
-
-[Icons]
-Name: "{userprograms}\\{#AppName}"; Filename: "{app}\\{#ExeName}"; IconFilename: "{app}\\tagstep.ico"
-Name: "{userdesktop}\\{#AppName}"; Filename: "{app}\\{#ExeName}"; IconFilename: "{app}\\tagstep.ico"; Tasks: desktopicon
-Name: "{userstartup}\\{#AppName}"; Filename: "{app}\\{#ExeName}"; IconFilename: "{app}\\tagstep.ico"; Parameters: "--hintergrund"; Tasks: autostart
-
-[Run]
-Filename: "{app}\\{#ExeName}"; Description: "{#AppName} jetzt starten"; Flags: nowait postinstall skipifsilent
-; an update from the app (ADR 0011) runs silently with /NEUSTART and opens the app again afterwards
-Filename: "{app}\\{#ExeName}"; Flags: nowait; Check: Neustart
-
-[Code]
-var
-  UpdateDone: Boolean;
-
-function Neustart: Boolean;
-begin
-  Result := Pos('/NEUSTART', Uppercase(GetCmdTail)) > 0;
-end;
-
-procedure CurStepChanged(CurStep: TSetupStep);
-begin
-  if CurStep = ssPostInstall then UpdateDone := True;
-end;
-
-// an update from the app that did not finish (cancelled, refused, a file locked) must not leave the user without
-// the app: start the version that is there again; it reports that the update did not complete
-procedure DeinitializeSetup;
-var
-  Code: Integer;
-begin
-  if Neustart and not UpdateDone and FileExists(ExpandConstant('{app}\\{#ExeName}')) then
-    Exec(ExpandConstant('{app}\\{#ExeName}'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
-end;
-
-function DataDir: String;
-begin
-  Result := ExpandConstant('{localappdata}\\{#DataFolder}');
-end;
-
-// a running instance is asked to stop (it closes the database and writes a last backup) before files are replaced
-// fails closed: files are replaced or removed only when no instance runs any more (its named mutex is gone)
-function StopRunning: Boolean;
-var
-  Code: Integer;
-  Exe: String;
-begin
-  Exe := ExpandConstant('{app}\\{#ExeName}');
-  if FileExists(Exe) then
-    Exec(Exe, '--beenden', '', SW_HIDE, ewWaitUntilTerminated, Code);
-  Result := not CheckForMutexes('Local\\${product.appId}-starter');
-end;
-
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-begin
-  Result := '';
-  if not StopRunning then
-    Result := '{#AppName} ließ sich nicht beenden. Bitte über das Symbol im Infobereich beenden und das Setup erneut starten.';
-end;
-
-function InitializeUninstall: Boolean;
-begin
-  Result := StopRunning;
-  if not Result then
-    SuppressibleMsgBox('{#AppName} ließ sich nicht beenden. Bitte über das Symbol im Infobereich beenden und die Deinstallation erneut starten.', mbError, MB_OK, IDOK);
-end;
-
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-begin
-  if (CurUninstallStep = usPostUninstall) and DirExists(DataDir) then
-  begin
-    if UninstallSilent then exit;
-    if MsgBox('{#AppName} ist entfernt. Deine Einträge, Bilder und Sicherungen liegen weiter in' + #13#10 + DataDir + #13#10#13#10 +
-      'Sollen sie ebenfalls gelöscht werden? Das lässt sich nicht rückgängig machen.' + #13#10#13#10 +
-      'Bei "Nein" bleiben sie erhalten und werden bei einer neuen Installation wieder verwendet.',
-      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-      if not DelTree(DataDir, True, True, True) or DirExists(DataDir) then
-        MsgBox('Nicht alles ließ sich löschen (eine Datei ist noch geöffnet). Bitte den Ordner' + #13#10 + DataDir + #13#10 +
-          'nach einem Neustart von Windows selbst löschen.', mbError, MB_OK);
-  end;
-end;
-`;
 }

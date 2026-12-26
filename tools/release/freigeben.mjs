@@ -2,6 +2,7 @@
 //   node tools/release/freigeben.mjs <Version> --ordner <Release-Ordner> --schluessel <Schlüsseldatei>
 //        --sandbox <ergebnis.txt> [--vorher <Ordner der letzten Freigabe>] [--sequenz N --migration ja|nein]
 //        [--vergleich <inhalt.json eines lokalen Builds>] [--docker sha256:<digest>] [--tage 180]
+//        [--herausgeber <Name im Windows-Zertifikat>]   (only for packages with a Windows code signature)
 // The release folder holds what tools/package/build.mjs (locally or in CI) wrote: the setup, release-info.json,
 // inhalt.json, SHA256SUMS. Nothing is uploaded here, that is tools/release/veroeffentlichen.mjs.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -20,6 +21,20 @@ export const MAX_DAYS = 180;
 const fail = (text) => {
   throw new Error(text);
 };
+
+/**
+ * Windows signatures the install test found on the setup and the installed programs. Without a publisher none may be
+ * signed: a package signed with a test certificate must never become a release.
+ */
+export function checkWindowsSignatures(log, files, publisher) {
+  const found = new Map([...log.matchAll(/ SIGNATUR (.+?) \| (\w+) \| (.+?) \| (\S+)\s*$/gm)].map(([, file, ...rest]) => [file, rest]));
+  for (const file of files) {
+    const [status, by, time] = found.get(file) ?? fail(`Der Sandbox-Test nennt keine Windows-Signatur zu ${file}.`);
+    if (!publisher && status !== 'NotSigned') fail(`${file} trägt eine Windows-Signatur (${by}), aber --herausgeber fehlt.`);
+    if (publisher && (status !== 'Valid' || by !== publisher || time !== 'Zeitstempel'))
+      fail(`${file}: Windows-Signatur ${status}, Herausgeber ${by}, ${time}. Nötig ist eine gültige von ${publisher} mit Zeitstempel.`);
+  }
+}
 
 /**
  * Checks the build and writes manifest-<channel>.json(.sig), SHA256SUMS(.sig) into dir. Throws on the first problem;
@@ -56,6 +71,7 @@ export function prepareRelease(o) {
   if (!log.includes(`PAKET ${setup} SHA256 ${setupSha}`))
     fail('Das Sandbox-Ergebnis gehört nicht zu genau diesem Setup (Prüfsumme fehlt oder weicht ab).');
   if (!/FERTIG, Fehler: 0\s*$/.test(log.trim())) fail('Der Sandbox-Test ist nicht fehlerfrei durchgelaufen.');
+  checkWindowsSignatures(log, [setup, 'LernPilot.exe', 'unins000.exe'], o.publisher);
 
   if (o.compareWith) {
     const diff = compareContents(readJson(join(dir, 'inhalt.json')), o.compareWith, NOT_REPRODUCIBLE);
@@ -163,6 +179,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       sequence: opt('--sequenz') ? Number(opt('--sequenz')) : undefined,
       migration: m ? m === 'ja' : undefined,
       dockerDigest: opt('--docker'),
+      publisher: opt('--herausgeber'),
       days: opt('--tage') ? Number(opt('--tage')) : undefined,
     });
     const { manifest } = result;

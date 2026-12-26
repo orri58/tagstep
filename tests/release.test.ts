@@ -218,6 +218,9 @@ describe('release folder', () => {
     release: { image: 'OFFEN', keys: [{ id: k.id, role: 'release', publicKey: k.publicKey }] },
   };
   const changelog = '## [0.7.0-beta.2]\n\n- Neu\n';
+  /** What the install test in the sandbox writes about the Windows signatures. */
+  const signatures = (setup: string, found = 'NotSigned | - | -') =>
+    [setup, 'LernPilot.exe', 'unins000.exe'].map((f) => `10:01:00 SIGNATUR ${f} | ${found}\n`).join('');
 
   function folder(version = '0.7.0-beta.2', schema = 9) {
     const dir = mkdtempSync(join(tmpdir(), 'lp-release-'));
@@ -244,7 +247,7 @@ describe('release folder', () => {
     );
     write(
       join(dir, 'ergebnis.txt'),
-      `10:00:00 PAKET ${setup} SHA256 ${sha256File(join(dir, setup))}\n10:05:00 FERTIG, Fehler: 0\n`,
+      `10:00:00 PAKET ${setup} SHA256 ${sha256File(join(dir, setup))}\n${signatures(setup)}10:05:00 FERTIG, Fehler: 0\n`,
     );
     return dir;
   }
@@ -272,6 +275,26 @@ describe('release folder', () => {
     expect(readFile(join(dir, 'SHA256SUMS'), 'utf8')).toContain('lernpilot-0.7.0-beta.2-arm64.tar');
     write(join(dir, 'lernpilot-0.7.0-beta.2-arm64.tar'), 'anderes image');
     expect(() => checkRelease(dir, product, NOW)).toThrow(/arm64.tar: Prüfsumme falsch/);
+  });
+
+  it('takes Windows signatures only from the named publisher, with a timestamp and on all three programs', () => {
+    const attempt = (lines: string, publisher?: string) => {
+      const dir = folder();
+      const file = join(dir, 'ergebnis.txt');
+      write(file, readFile(file, 'utf8').replace(signatures(setupName), lines));
+      return () => prepareRelease(base(dir, { publisher }));
+    };
+    const valid = signatures(setupName, 'Valid | Muster GmbH | Zeitstempel');
+    const uninstaller = 'unins000.exe | Valid | Muster GmbH | Zeitstempel';
+    expect(attempt(valid, 'Muster GmbH')).not.toThrow();
+    expect(attempt(valid)).toThrow(/trägt eine Windows-Signatur \(Muster GmbH\)/);
+    expect(attempt(signatures(setupName, 'UnknownError | Testzertifikat | -'))).toThrow(/Testzertifikat/);
+    expect(attempt(signatures(setupName), 'Muster GmbH')).toThrow(/NotSigned/);
+    expect(attempt(valid, 'Andere GmbH')).toThrow(/Herausgeber Muster GmbH/);
+    expect(attempt(valid.replace(uninstaller, 'unins000.exe | Valid | Muster GmbH | -'), 'Muster GmbH')).toThrow(
+      /unins000/,
+    );
+    expect(attempt(valid.replace(/.*unins000.*\n/, ''), 'Muster GmbH')).toThrow(/keine Windows-Signatur zu unins000/);
   });
 
   it('refuses before signing when something does not fit', () => {
